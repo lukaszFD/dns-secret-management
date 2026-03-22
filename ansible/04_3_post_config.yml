@@ -1,0 +1,77 @@
+---
+- name: 04.4 - Post config
+  hosts: all_servers
+  become: yes
+
+  tasks:
+    - name: Section 1 - Fail2Ban
+      block:
+        - name: Task 1.1 - Configure Fail2Ban for SSH
+          ansible.builtin.copy:
+            dest: /etc/fail2ban/jail.local
+            content: |
+              [sshd]
+              # Enables the specific jail for SSH monitoring
+              enabled = true
+              
+              # Specifies the port to monitor (default SSH port 22)
+              port = ssh
+              
+              # Uses 'aggressive' mode to detect more than just failed passwords.
+              # It catches connection drops where no public key was offered, 
+              # which is common when password login is disabled.
+              mode = aggressive
+              
+              # Defines the number of failed attempts allowed before a ban is issued.
+              # In this case, 3 strikes and the IP is out.
+              maxretry = 3
+              
+              # The duration for which the offending IP is blocked (1 hour).
+              bantime = 1h
+              
+              # The time window during which the 3 failures must occur to trigger a ban.
+              findtime = 10m
+              
+              # Uses systemd as the backend to read logs directly from the journal.
+              # This is the most efficient method for Debian/Ubuntu systems.
+              backend = systemd
+            owner: root
+            group: root
+            mode: '0644'
+
+        - name: Task 1.2 - Ensure Fail2Ban is running
+          ansible.builtin.service:
+            name: fail2ban
+            state: restarted
+            enabled: yes
+
+#    - name: Section 2 - Pihole DNS
+#      block:
+#        - name: Task 2.1 - Set Pi-hole admin password from Vault
+#          ansible.builtin.shell:
+#            cmd: "docker exec pihole pihole setpassword '{{ vault_pihole_admin_password }}'"
+#          register: pihole_pass_result
+#          no_log: true
+#          changed_when: "'New password set' in pihole_pass_result.stdout"
+#
+#        - name: Task 2.2 - Debug Pi-hole password update
+#          ansible.builtin.debug:
+#            msg: "Pi-hole web interface password has been updated successfully."
+#          when: pihole_pass_result.changed
+#
+#        - name: Task 2.3 - Add Adlists to Pi-hole database (via Host)
+#          ansible.builtin.shell:
+#            cmd: >
+#              sqlite3 {{ remote_deploy_base }}/pihole/gravity.db
+#              "INSERT OR IGNORE INTO adlist (address, enabled, comment)
+#              VALUES ('{{ item.strip() }}', 1, 'Added by Ansible Sentinel');"
+#          loop: "{{ lookup('file', main_repo_source_dir + '/config/pihole/adlists.txt').splitlines() }}"
+#          when: item.strip() | length > 0
+#          register: adlist_result
+#          changed_when: adlist_result.rc == 0
+#
+#        - name: Task 2.4 - Update Pi-hole Gravity
+#          ansible.builtin.shell:
+#            cmd: "docker exec pihole pihole -g"
+#          run_once: true
+#          when: adlist_result.changed

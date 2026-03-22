@@ -1,0 +1,57 @@
+services:
+  unbound:
+    image: klutchell/unbound:latest
+    container_name: unbound
+    hostname: unbound
+    networks:
+      internal_network:
+        ipv4_address: 10.10.10.2
+    volumes:
+      - './config/unbound/unbound.conf:/etc/unbound/unbound.conf'
+    restart: unless-stopped
+
+  pihole:
+    image: pihole/pihole:latest
+    container_name: pihole
+    networks:
+      internal_network:
+        ipv4_address: 10.10.10.4
+    environment:
+      TZ: "Europe/Warsaw"
+    volumes:
+      - './pihole:/etc/pihole'
+      - './dnsmasq.d:/etc/dnsmasq.d'
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+    restart: unless-stopped
+    depends_on:
+      - unbound
+
+  vault:
+    image: hashicorp/vault:latest
+    container_name: hashicorp_vault
+    ports:
+      - "8200:8200"
+    environment:
+      VAULT_LOCAL_CONFIG: '{"storage": {"file": {"path": "/vault/file"}}, "listener": {"tcp": {"address": "0.0.0.0:8200", "tls_disable": 1}}}'
+      VAULT_ADDR: "http://0.0.0.0:8200"
+      VAULT_UI: "true"
+    cap_add:
+      - IPC_LOCK
+    volumes:
+      - ./config/vault/data:/vault/file
+      - ./config/vault/config:/vault/config
+    command: server
+    networks:
+      internal_network:
+        ipv4_address: 10.10.10.12
+    dns: 10.10.10.4
+    restart: unless-stopped
+
+networks:
+  internal_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.10.10.0/24
